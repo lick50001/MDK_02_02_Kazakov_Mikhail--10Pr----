@@ -1,11 +1,11 @@
-﻿using System;
+﻿using APIGigaChat.Models;
+using APIGigaChat.Models.Response;
+using Newtonsoft.Json;
+using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
-using APIGigaChat.Models;
-using APIGigaChat.Models.Response;
 
 namespace APIGigaChat
 {
@@ -16,11 +16,7 @@ namespace APIGigaChat
 
         static async Task Main(string[] args)
         {
-            Console.OutputEncoding = Encoding.UTF8;
-            Console.InputEncoding = Encoding.Unicode;
-
-
-            string? Token = await GetToken(ClientId, AuthorizationKey);
+            string Token = await GetToken(ClientId, AuthorizationKey);
 
             if (Token == null)
             {
@@ -28,53 +24,26 @@ namespace APIGigaChat
                 return;
             }
 
-
-            List<Request.Message> DialogHistory = new List<Request.Message>();
-
             while (true)
             {
                 Console.Write("Сообщение: ");
-                string? Message = Console.ReadLine();
+                string Message = Console.ReadLine();
 
-                if (string.IsNullOrWhiteSpace(Message))
-                {
-                    continue;
-                }
-
-                if (Message.Equals("exit", StringComparison.OrdinalIgnoreCase))
-                {
-                    break;
-                }
-
-                DialogHistory.Add(new Request.Message
-                {
-                    role = "user",
-                    content = Message
-                });
-
-                ResponseMessage? Answer = await GetAnswer(Token, DialogHistory);
-
+                ResponseMessage Answer = await GetAnswer(Token, Message);
                 if (Answer != null && Answer.choices != null && Answer.choices.Count > 0)
                 {
-                    string replyText = Answer.choices[0].message.content;
-                    Console.WriteLine("Ответ: " + replyText);
-
-                    DialogHistory.Add(new Request.Message
-                    {
-                        role = "assistant",
-                        content = replyText
-                    });
+                    Console.WriteLine("Ответ: " + Answer.choices[0].message.content);
                 }
                 else
                 {
-                    Console.WriteLine("Не удалось получить ответ от GigaChat");
+                    Console.WriteLine("Не удалось получить ответ");
                 }
             }
         }
 
-        public static async Task<string?> GetToken(string rqUID, string bearer)
+        public static async Task<string> GetToken(string rqUID, string bearer)
         {
-            string? ReturnToken = null;
+            string ReturnToken = null;
             string Url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
 
             using (HttpClientHandler Handler = new HttpClientHandler())
@@ -101,8 +70,8 @@ namespace APIGigaChat
                     if (Response.IsSuccessStatusCode)
                     {
                         string ResponseContent = await Response.Content.ReadAsStringAsync();
-                        ResponseToken? Token = JsonConvert.DeserializeObject<ResponseToken>(ResponseContent);
-                        ReturnToken = Token?.access_token;
+                        ResponseToken Token = JsonConvert.DeserializeObject<ResponseToken>(ResponseContent);
+                        ReturnToken = Token.access_token;
                     }
                 }
             }
@@ -110,14 +79,14 @@ namespace APIGigaChat
             return ReturnToken;
         }
 
-        public static async Task<ResponseMessage?> GetAnswer(string token, List<Request.Message> messages)
+        public static async Task<ResponseMessage> GetAnswer(string token, string message)
         {
-            ResponseMessage? responseMessage = null;
+            ResponseMessage responseMessage = null;
             string Url = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
 
             using (HttpClientHandler Handler = new HttpClientHandler())
             {
-                Handler.ServerCertificateCustomValidationCallback = (message, cert, chain, sslPolicyErrors) => true;
+                Handler.ServerCertificateCustomValidationCallback = (messageCert, cert, chain, sslPolicyErrors) => true;
 
                 using (HttpClient Client = new HttpClient(Handler))
                 {
@@ -131,7 +100,14 @@ namespace APIGigaChat
                         model = "GigaChat",
                         stream = false,
                         repetition_penalty = 1,
-                        messages = messages
+                        messages = new List<Request.Message>()
+                        {
+                            new Request.Message()
+                            {
+                                role = "user",
+                                content = message
+                            }
+                        }
                     };
 
                     string JsonContent = JsonConvert.SerializeObject(DataRequest);
